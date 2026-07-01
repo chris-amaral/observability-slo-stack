@@ -1,0 +1,47 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo-app-burn-rate
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: slo-app
+    app.kubernetes.io/part-of: observability-slo-stack
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: slo-app.burn-rate
+      rules:
+        - alert: SLOErrorBudgetFastBurn
+          expr: |
+            (
+              sum(rate(http_requests_total{service="slo-app",status=~"5.."}[5m]))
+              / sum(rate(http_requests_total{service="slo-app"}[5m])) > (14.4 * 0.001)
+              and
+              sum(rate(http_requests_total{service="slo-app",status=~"5.."}[1h]))
+              / sum(rate(http_requests_total{service="slo-app"}[1h])) > (14.4 * 0.001)
+            )
+          for: 2m
+          labels:
+            severity: critical
+            slo: availability
+            burn: fast
+          annotations:
+            summary: "FastBurn: queima acelerada do error budget (slo-app)"
+            runbook: "docs/runbook-alertas.md#slo-errorbudget-fastburn"
+        - alert: SLOErrorBudgetSlowBurn
+          expr: |
+            (
+              sum(rate(http_requests_total{service="slo-app",status=~"5.."}[30m]))
+              / sum(rate(http_requests_total{service="slo-app"}[30m])) > (6 * 0.001)
+              and
+              sum(rate(http_requests_total{service="slo-app",status=~"5.."}[6h]))
+              / sum(rate(http_requests_total{service="slo-app"}[6h])) > (6 * 0.001)
+            )
+          for: 15m
+          labels:
+            severity: warning
+            slo: availability
+            burn: slow
+          annotations:
+            summary: "SlowBurn: queima sustentada do error budget (slo-app)"
+            runbook: "docs/runbook-alertas.md#slo-errorbudget-slowburn"
