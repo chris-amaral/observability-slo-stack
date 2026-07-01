@@ -1,0 +1,63 @@
+groups:
+  # Alertas de SLO baseados em BURN RATE multi-janela.
+  #
+  # SLO de disponibilidade: 99,9% -> orçamento de erro = 0,1% (0.001).
+  # A "burn rate" é a razão de erro observada dividida pelo orçamento (0.001).
+  #
+  #   FastBurn : 14.4x  (queima 2% do budget em 1h)  -> janelas 5m E 1h
+  #   SlowBurn : 6x     (queima 5% do budget em 6h)  -> janelas 30m E 6h
+  #
+  # A confirmação em DUAS janelas (curta + longa) evita flapping e reduz alarme
+  # falso: só dispara quando o gasto é sustentado.
+  - name: slo-app.burn-rate
+    rules:
+      - alert: SLOErrorBudgetFastBurn
+        expr: |
+          (
+            job:slo_error_ratio:ratio5m{service="slo-app"} > (14.4 * 0.001)
+            and
+            job:slo_error_ratio:ratio1h{service="slo-app"} > (14.4 * 0.001)
+          )
+        for: 2m
+        labels:
+          severity: critical
+          slo: availability
+          burn: fast
+        annotations:
+          summary: "FastBurn: queima acelerada do error budget (slo-app)"
+          description: >
+            Razão de erro em 5m e 1h acima de 14.4x o orçamento (SLO 99,9%).
+            A esse ritmo, ~2% do budget mensal é consumido em 1h. Ver runbook.
+          runbook: "docs/runbook-alertas.md#slo-errorbudget-fastburn"
+
+      - alert: SLOErrorBudgetSlowBurn
+        expr: |
+          (
+            job:slo_error_ratio:ratio30m{service="slo-app"} > (6 * 0.001)
+            and
+            job:slo_error_ratio:ratio6h{service="slo-app"} > (6 * 0.001)
+          )
+        for: 15m
+        labels:
+          severity: warning
+          slo: availability
+          burn: slow
+        annotations:
+          summary: "SlowBurn: queima sustentada do error budget (slo-app)"
+          description: >
+            Razão de erro em 30m e 6h acima de 6x o orçamento (SLO 99,9%).
+            Degradação lenta porém persistente. Ver runbook.
+          runbook: "docs/runbook-alertas.md#slo-errorbudget-slowburn"
+
+  - name: slo-app.latency
+    rules:
+      - alert: SLOLatencyP99High
+        expr: job:http_request_duration:p99_5m{service="slo-app"} > 1
+        for: 10m
+        labels:
+          severity: warning
+          slo: latency
+        annotations:
+          summary: "p99 de latência acima do alvo (slo-app)"
+          description: "p99 (5m) > 1s de forma sustentada. Ver runbook de latência."
+          runbook: "docs/runbook-alertas.md#slo-latencyp99high"
